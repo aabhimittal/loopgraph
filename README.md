@@ -38,6 +38,12 @@ Once per repo:
 
 When unsure, go lower.
 
+## Known gaps
+
+- If `eval.json` is edited or deleted through Bash during a session, the gate turns off instead of reporting tampering.
+- Trust is tied to the repo path, so a session started in a separate git worktree has the gate off until you run
+  `lg trust` there.
+
 ## Develop
 
     python3 -m pytest -q
