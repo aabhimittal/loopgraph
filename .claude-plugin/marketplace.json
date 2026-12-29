@@ -1,7 +1,7 @@
 {
   "name": "loopgraph",
   "description": "Verification gate and tier router for Claude Code",
-  "owner": { "name": "YOUR_NAME" },
+  "owner": { "name": "aabhimittal" },
   "plugins": [
     {
       "name": "loopgraph",

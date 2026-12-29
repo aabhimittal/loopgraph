@@ -2,6 +2,6 @@
   "name": "loopgraph",
   "version": "0.1.0",
   "description": "Default verification gate, tier router and diamond workflow",
-  "author": { "name": "YOUR_NAME" },
+  "author": { "name": "aabhimittal" },
   "license": "MIT"
 }
