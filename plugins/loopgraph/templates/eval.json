@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "criteria": [
+    { "id": "types", "cmd": "npx tsc --noEmit", "timeout_s": 180 },
+    { "id": "unit", "cmd": "npm test --silent", "timeout_s": 600 },
+    { "id": "lint", "cmd": "npm run -s lint", "timeout_s": 120, "required": false }
+  ],
+  "protected_globs": ["tests/**", "**/*.snap", ".github/**"],
+  "max_output_lines": 15
+}

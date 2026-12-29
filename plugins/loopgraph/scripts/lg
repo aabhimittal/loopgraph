@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""lg init|check|trust|accept <session>|report|off|on   (run by the user, never by Claude)"""
+import collections, os, pathlib, shutil, sys
+here = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+import core
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else "help"
+root = core.repo_root(os.getcwd())
+if cmd in ("init", "check", "trust", "accept") and not root:
+    sys.exit("not inside a git repository")
+if cmd == "init":
+    for src, dst in (("eval.json", core.CONFIG), ("loop.md", ".claude/loop.md")):
+        t = root / dst
+        if t.exists(): print("kept", dst); continue
+        t.parent.mkdir(parents=True, exist_ok=True); shutil.copy(here.parent / "templates" / src, t); print("created", dst)
+    print("Edit the commands, then run: lg check && lg trust")
+elif cmd == "check":
+    bad = core.verify(root, core.config(root) or sys.exit("missing or invalid " + core.CONFIG), {})
+    print("\n".join(bad) or "PASS"); sys.exit(bool(bad))
+elif cmd == "trust":
+    cfg = core.config(root) or sys.exit("missing or invalid " + core.CONFIG)
+    for c in cfg["criteria"]: print(f"  {c['id']}: {c['cmd']}")
+    if "--yes" not in sys.argv and input("Run these automatically in this repo? [y/N] ").lower() != "y": sys.exit(1)
+    core.save(core.home() / "trust.json", sorted({*core.load(core.home() / "trust.json", []), core.trust_key(root)}))
+    print("trusted")
+elif cmd == "accept":  # after you changed tests or switched branch on purpose
+    with core.session(sys.argv[2]) as st:
+        st["baseline"] = core.protected_now(root, core.config(root))
+    print("baseline updated")
+elif cmd == "report":
+    n = collections.Counter()
+    for f in (core.home() / "traces").glob("*.jsonl"):
+        for line in f.read_text().splitlines():
+            r = core.json.loads(line)
+            n[(r["repo"], r["event"], r.get("tool") or ("pass" if r.get("ok") else "fail"))] += 1
+    for k, v in n.most_common(): print(v, *k, sep="\t")
+elif cmd == "off": (core.home() / "KILL").touch(); print("all loopgraph hooks are off")
+elif cmd == "on": (core.home() / "KILL").unlink(missing_ok=True); print("hooks are on")
+else: print(__doc__)
