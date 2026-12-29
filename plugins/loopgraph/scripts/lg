@@ -26,7 +26,7 @@ elif cmd == "trust":
     print("trusted")
 elif cmd == "accept":  # after you changed tests or switched branch on purpose
     with core.session(sys.argv[2]) as st:
-        st["baseline"] = core.protected_now(root, core.config(root) or {})
+        st.setdefault("accepted", {})[str(root)] = core.protected_now(root, core.config(root) or {})
     print("baseline updated")
 elif cmd == "report":
     n = collections.Counter()

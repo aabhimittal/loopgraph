@@ -86,3 +86,21 @@ def test_state_folder_is_write_protected(r):
     h = r.parent / "home"; (r / "link").symlink_to(h)
     for f in (h / "trust.json", h / "KILL", r / "link/KILL", r / "../home/state/s.json"):
         for cwd in (r, r.parent): assert '"deny"' in hook(r, "guard", tool_name="Write", tool_input={"file_path": str(f)}, cwd=str(cwd), env={"LG_ALLOW_TEST_EDITS": "1"})[1]
+def worktree(r):
+    wt = r.parent / "wt"; sh(r, "git", "worktree", "add", "-q", str(wt)); return wt
+def test_untrusted_start_repo_does_not_hide_a_failing_trusted_one(r):
+    wt = worktree(r); (r.parent / "home/trust.json").unlink(); hook(r, "start")
+    subprocess.run([str(S / "lg"), "trust", "--yes"], cwd=wt, check=True, capture_output=True); (wt / "app.txt").write_text("bad")
+    c, _, e = hook(wt, "gate"); assert c == 2 and "FAIL unit" in e and "gate is off" in e
+def test_retries_are_counted_per_repo(r):
+    wt = worktree(r); hook(r, "start"); k = {"LG_TRUST_EVAL": "1"}
+    for d in (r, wt): (d / "app.txt").write_text("bad")
+    assert [hook(wt, "gate", k, stop_hook_active=i > 0)[0] for i in range(4)] == [2, 2, 2, 0]
+def test_lg_trust_is_denied_outside_any_repo(r):
+    assert '"deny"' in hook(r.parent, "guard", tool_name="Bash", tool_input={"command": f"cd {r} && lg trust --yes"})[1]
+def test_start_repo_tests_stay_protected_from_another_repo(r):
+    wt = worktree(r); hook(r, "start"); assert '"deny"' in edit(r, "tests/t.txt", cwd=str(wt))[1]
+def test_accept_only_affects_the_repo_it_ran_in(r):
+    wt = worktree(r); hook(r, "start"); (wt / "tests/t.txt").write_text("weaker"); (r / "tests/t.txt").write_text("weaker")
+    subprocess.run([str(S / "lg"), "accept", "s"], cwd=wt, check=True, capture_output=True); assert "TAMPER" in hook(r, "gate")[2]
+    subprocess.run([str(S / "lg"), "accept", "s"], cwd=r, check=True, capture_output=True); assert hook(r, "gate")[0] == 0

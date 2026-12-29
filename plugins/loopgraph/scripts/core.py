@@ -95,6 +95,10 @@ def session(sid):
         yield st
         save(p, st)
 
+def baseline(st, root):
+    """What `lg accept` recorded for this repo, else what existed at session start."""
+    return st.get("accepted", {}).get(str(root), st.get("baseline", {}))
+
 SECRETS = [
     r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{36,}", r"sk-[A-Za-z0-9_-]{20,}",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
