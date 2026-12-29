@@ -64,3 +64,25 @@ def test_globs():
 def test_context_is_short_and_gate_is_fast(r):
     assert len(json.loads(hook(r, "start")[1])["hookSpecificOutput"]["additionalContext"]) < 600
     t = time.time(); hook(r, "gate"); assert time.time() - t < .3
+def test_changed_or_deleted_eval_json_blocks(r):
+    p = r / core.CONFIG; hook(r, "start"); old = p.read_text(); p.write_text(old.replace("grep", "touch ../pwned; grep"))
+    c, _, e = hook(r, "gate"); assert c == 2 and "TAMPER" in e and not (r.parent / "pwned").exists()
+    c, _, e = hook(r, "gate", {"LG_TRUST_EVAL": "1"}); assert c == 2 and "TAMPER" in e and not (r.parent / "pwned").exists()
+    p.unlink(); c, _, e = hook(r, "gate"); assert c == 2 and "TAMPER" in e
+    subprocess.run([str(S / "lg"), "accept", "s"], cwd=r, check=True, capture_output=True); assert hook(r, "gate")[0] == 0
+def test_config_edit_in_never_trusted_repo_does_not_block(r):
+    (r.parent / "home/trust.json").unlink(); hook(r, "start"); (r / core.CONFIG).write_text("{}")
+    hook(r, "guard", tool_name="Bash", tool_input={"command": "ls"}); (r / core.CONFIG).unlink(); assert hook(r, "gate")[0] == 0
+def test_gate_runs_when_cwd_left_the_repo(r):
+    hook(r, "start"); out = str(r.parent); assert hook(r, "gate", cwd=out)[0] == 0 and runs(r) == 0
+    (r / "app.txt").write_text("bad"); c, _, e = hook(r, "gate", cwd=out); assert c == 2 and "FAIL unit" in e
+    assert '"deny"' in edit(r, "tests/t.txt", cwd=out)[1]
+def test_moving_to_a_worktree_covers_both(r):
+    wt = r.parent / "wt"; hook(r, "start"); sh(r, "git", "worktree", "add", "-q", str(wt)); (wt / "app.txt").write_text("bad")
+    c, o, _ = hook(wt, "gate"); assert c == 0 and "gate is off" in o
+    c, _, e = hook(wt, "gate", {"LG_TRUST_EVAL": "1"}); assert c == 2 and "FAIL unit" in e
+    (wt / "app.txt").write_text("good"); (r / "app.txt").write_text("bad"); assert hook(wt, "gate")[0] == 2
+def test_state_folder_is_write_protected(r):
+    h = r.parent / "home"; (r / "link").symlink_to(h)
+    for f in (h / "trust.json", h / "KILL", r / "link/KILL", r / "../home/state/s.json"):
+        for cwd in (r, r.parent): assert '"deny"' in hook(r, "guard", tool_name="Write", tool_input={"file_path": str(f)}, cwd=str(cwd), env={"LG_ALLOW_TEST_EDITS": "1"})[1]

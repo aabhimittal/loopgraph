@@ -3,6 +3,7 @@ import contextlib, fcntl, hashlib, json, os, pathlib, re, signal, subprocess, ti
 
 CONFIG = ".claude/workflow/eval.json"
 TOTAL_BUDGET_S = 840  # must stay below the Stop hook timeout (900 s)
+STARTED = time.monotonic()  # one hook call may verify two roots; they share the budget
 
 def home():
     d = pathlib.Path(os.environ.get("LOOPGRAPH_HOME", pathlib.Path.home() / ".claude/loopgraph"))
@@ -75,17 +76,19 @@ def protected_now(root, cfg):
     return {f: file_hash(root / f) for f in {*names, CONFIG} if (root / f).exists()}
 
 # --- trust: eval.json holds shell commands, so a cloned repo must not run them unapproved
-def trust_key(root):
-    return f"{root}|{file_hash(root / CONFIG)}"
+def trust_key(root, h=None):
+    return f"{root}|{h or file_hash(root / CONFIG)}"
 
-def trusted(root):
-    return os.environ.get("LG_TRUST_EVAL") == "1" or trust_key(root) in load(home() / "trust.json", [])
+def trusted(root, h=None):
+    return os.environ.get("LG_TRUST_EVAL") == "1" or trust_key(root, h) in load(home() / "trust.json", [])
 
 # --- per-session state
+def state_path(sid):
+    return home() / "state" / (re.sub(r"[^A-Za-z0-9_-]", "_", sid or "none") + ".json")
+
 @contextlib.contextmanager
 def session(sid):
-    sid = re.sub(r"[^A-Za-z0-9_-]", "_", sid or "none")
-    p = home() / "state" / f"{sid}.json"; p.parent.mkdir(parents=True, exist_ok=True)
+    p = state_path(sid); p.parent.mkdir(parents=True, exist_ok=True)
     with open(p.with_suffix(".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         st = load(p, {})
@@ -126,7 +129,7 @@ def verify(root, cfg, baseline):
         hit = sorted(f for f, h in baseline.items() if file_hash(root / f) != h)
         if hit:
             bad.append("TAMPER: protected files changed or deleted: " + ", ".join(hit[:5]))
-    lines, deadline = cfg.get("max_output_lines", 15), time.monotonic() + TOTAL_BUDGET_S
+    lines, deadline = cfg.get("max_output_lines", 15), STARTED + TOTAL_BUDGET_S
     for c in cfg["criteria"]:
         left = deadline - time.monotonic()
         code, out = run_cmd(c["cmd"], root, min(c.get("timeout_s", 300), left)) if left > 1 else (124, "gate time budget spent")

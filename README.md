@@ -40,9 +40,10 @@ When unsure, go lower.
 
 ## Known gaps
 
-- If `eval.json` is edited or deleted through Bash during a session, the gate turns off instead of reporting tampering.
 - Trust is tied to the repo path, so a session started in a separate git worktree has the gate off until you run
   `lg trust` there.
+- Bash can still write to `~/.claude/loopgraph`, and a quoted `"lg" trust --yes` gets past the command check. Use Claude
+  Code's sandbox for untrusted work.
 
 ## Develop
 
@@ -50,3 +51,4 @@ When unsure, go lower.
     claude plugin validate --strict . && claude plugin validate --strict plugins/loopgraph
 
 Design, requirements, security limits and milestones are in [SPEC.md](SPEC.md).
+Its Appendix A is the original source; the files in this repo have since changed.
