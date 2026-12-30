@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# lg-run "<condition>" [goal_turns=15] [usd=5] [model=sonnet]
+set -euo pipefail
+cond="${1:?condition required}"; turns="${2:-15}"; usd="${3:-5}"; model="${4:-sonnet}"
+branch="$(git rev-parse --abbrev-ref HEAD)"
+case "$branch" in main|master) echo "refusing to run unattended on $branch" >&2; exit 1;; esac
+log="$(mktemp -t lg-run.XXXXXX)"; echo "log: $log" >&2
+claude -p "/goal ${cond}; or stop after ${turns} turns" \
+  --model "$model" --permission-mode auto --max-budget-usd "$usd" \
+  --output-format stream-json --verbose > "$log"
+jq -c 'select(.type=="result") | {subtype, is_error, total_cost_usd, num_turns}' "$log"

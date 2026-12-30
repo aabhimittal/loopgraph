@@ -1,0 +1,12 @@
+{
+  "name": "loopgraph",
+  "description": "Verification gate and tier router for Claude Code",
+  "owner": { "name": "aabhimittal" },
+  "plugins": [
+    {
+      "name": "loopgraph",
+      "source": "./plugins/loopgraph",
+      "description": "Default verification gate, tier router and diamond workflow"
+    }
+  ]
+}
