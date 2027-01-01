@@ -104,3 +104,26 @@ def test_accept_only_affects_the_repo_it_ran_in(r):
     wt = worktree(r); hook(r, "start"); (wt / "tests/t.txt").write_text("weaker"); (r / "tests/t.txt").write_text("weaker")
     subprocess.run([str(S / "lg"), "accept", "s"], cwd=wt, check=True, capture_output=True); assert "TAMPER" in hook(r, "gate")[2]
     subprocess.run([str(S / "lg"), "accept", "s"], cwd=r, check=True, capture_output=True); assert hook(r, "gate")[0] == 0
+
+def diamond(tmp_path, plan):
+    """Run the real workflow with canned agent replies. Returns its result and every prompt it sent."""
+    src = (S.parent / "workflows/diamond.js").read_text().replace("export const meta", "const meta")
+    build, ok = {"branch": "b", "base_sha": "aaa", "head_sha": "bbb"}, {"pass": True, "findings": []}
+    (tmp_path / "d.mjs").write_text(f"""
+const sent = [], replies = {json.dumps({"Plan": plan, "Build": build, "Verify": ok})}
+const agent = async (prompt, o) => {{ sent.push({{ phase: o.phase, prompt, schema: o.schema }}); return replies[o.phase] }}
+const run = async (args, phase, log, parallel) => {{ {src} }}
+const result = await run('fix mean', () => {{}}, () => {{}}, fs => Promise.all(fs.map(f => f())))
+console.log(JSON.stringify({{ result, sent }}))""")
+    p = subprocess.run(["node", str(tmp_path / "d.mjs")], capture_output=True, text=True); assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout).values()
+
+def test_diamond_plans_checks_for_the_fix_and_for_what_already_works(tmp_path):
+    result, sent = diamond(tmp_path, {"slug": "s", "plan": "p", "acceptance": ["test-the-fix"], "still_works": ["test-old-use"]})
+    assert result["status"] == "VERIFIED" and {"acceptance", "still_works"} <= set(sent[0]["schema"]["required"])
+    for s in sent[1:]: assert "test-the-fix" in s["prompt"] and "test-old-use" in s["prompt"], s["phase"]
+    assert [s["phase"] for s in sent] == ["Plan", "Build", "Verify", "Verify"]
+
+def test_diamond_stops_before_building_when_no_check_can_prove_the_work(tmp_path):
+    result, sent = diamond(tmp_path, {"slug": "s", "plan": "p", "acceptance": [], "still_works": []})
+    assert result["status"] == "ERROR" and "check" in result["reason"] and len(sent) == 1

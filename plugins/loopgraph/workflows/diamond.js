@@ -5,8 +5,8 @@ export const meta = {
 }
 
 const str = { type: 'string' }
-const PLAN = { type: 'object', required: ['slug', 'plan', 'acceptance'],
-  properties: { slug: str, plan: str, acceptance: { type: 'array', items: str } } }
+const PLAN = { type: 'object', required: ['slug', 'plan', 'acceptance', 'still_works'],
+  properties: { slug: str, plan: str, acceptance: { type: 'array', items: str }, still_works: { type: 'array', items: str } } }
 const BUILD = { type: 'object', required: ['branch', 'base_sha', 'head_sha'],
   properties: { branch: str, base_sha: str, head_sha: str } }
 const VERDICT = { type: 'object', required: ['pass', 'findings'], properties: {
@@ -19,10 +19,18 @@ if (!task || task === '""') return { status: 'ERROR', reason: 'Usage: /loopgraph
 
 phase('Plan')
 const plan = await agent(
-  `Read the code and plan this task. Do not edit files. Keep the plan under 400 words. acceptance = shell commands that must exit 0. slug = short kebab-case name.\n\nTASK: ${task}`,
+  `Read the code and plan this task. Do not edit files. Keep the plan under 400 words. slug = short kebab-case name.
+
+Write two lists of shell commands that must exit 0 when the work is done. Use inline scripts where no test covers the case.
+- acceptance: prove the task is done. Each one fails on the code as it is now. Cover every case the task describes, including its edges, not only its example.
+- still_works: prove nothing else broke. Each one passes on the code as it is now. Include the existing tests. Then read the code you expect to change, its callers and its docs, and list what it accepts and returns today: input types, empty input, return types, errors. Add a command for each of those that a plausible fix could break and no existing test covers.
+Run every command now and fix or drop any that does not behave as described. Leave a list empty only if nothing fits it, and say why in the plan.
+
+TASK: ${task}`,
   { label: 'plan', phase: 'Plan', schema: PLAN, model: 'opus', effort: 'medium' })
 if (!plan) return { status: 'ERROR', reason: 'planner returned nothing' }
-const spec = `PLAN:\n${plan.plan}\nACCEPTANCE:\n${plan.acceptance.join('\n')}`
+if (!plan.acceptance.length && !plan.still_works.length) return { status: 'ERROR', reason: 'the plan has no check that could prove the work' }
+const spec = `PLAN:\n${plan.plan}\nACCEPTANCE (fails before the change, must pass after):\n${plan.acceptance.join('\n')}\nSTILL WORKS (passes before the change, must pass after):\n${plan.still_works.join('\n')}`
 
 let base = null, head = null, build = null, findings = []
 for (let round = 1; round <= 3; round++) {
@@ -42,7 +50,7 @@ for (let round = 1; round <= 3; round++) {
     { label: `${lens.split(':')[0]} r${round}`, phase: 'Verify', schema: VERDICT, agentType: 'loopgraph:verifier',
       model: 'sonnet', effort: 'medium', isolation: 'worktree' })
   const votes = await parallel([
-    look('spec: run every acceptance command. Is each requirement met? Were tests weakened or skipped?'),
+    look('spec: run every ACCEPTANCE and STILL WORKS command. Is each requirement met? Were tests weakened or skipped?'),
     look('attack: try to break it with edge cases, concurrency, bad input and failure paths.'),
   ])
   if (votes.some(v => !v)) return { status: 'UNVERIFIED', reason: 'a verifier did not finish', build, base }
