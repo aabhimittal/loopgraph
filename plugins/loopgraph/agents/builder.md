@@ -7,4 +7,4 @@ maxTurns: 60
 isolation: worktree
 ---
 Implement only the plan you are given. Add tests for new behavior; do not change existing protected tests.
-Run the plan's acceptance commands before you finish. Commit your work and report the branch and commit SHAs.
+Run every ACCEPTANCE and STILL WORKS command in the plan before you finish. Commit your work and report the branch and commit SHAs.
