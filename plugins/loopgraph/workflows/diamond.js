@@ -23,7 +23,7 @@ const plan = await agent(
 
 Write two lists of shell commands that must exit 0 when the work is done. Use inline scripts where no test covers the case.
 - acceptance: prove the task is done. Each one fails on the code as it is now. Cover every case the task describes, including its edges, not only its example.
-- still_works: prove nothing else broke. Each one passes on the code as it is now. Include the existing tests. Then read the code you expect to change, its callers and its docs, and list what it accepts and returns today: input types, empty input, return types, errors. Add a command for each of those that a plausible fix could break and no existing test covers.
+- still_works: prove nothing else broke. Each one passes on the code as it is now. Include the existing tests. Then name the two or three most likely fixes. For each, ask what it would need from the input, or change in the output, that today's code does not: indexing, a second pass, an order, a type. Add a command that would expose it, unless an existing test already does.
 Run every command now and fix or drop any that does not behave as described. Leave a list empty only if nothing fits it, and say why in the plan.
 
 TASK: ${task}`,
